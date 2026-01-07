@@ -1,0 +1,35 @@
+# 编译的二进制文件
+*.exe
+vps-manager
+vps-manager-*
+!vps-manager.service
+
+# 用户数据目录
+data/
+*.json
+
+# 临时文件和测试文件
+*.txt
+*.log
+*.tmp
+
+# Go 相关
+*.test
+*.out
+vendor/
+
+# IDE 配置
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
+
+# 会话和cookie文件
+cookie*.txt
+sessions.json
+users.json
