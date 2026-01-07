@@ -4,9 +4,9 @@ vps-manager
 vps-manager-*
 !vps-manager.service
 
-# 用户数据目录
-data/
-*.json
+# 用户数据目录（但保留目录结构）
+data/*
+!data/.gitkeep
 
 # 临时文件和测试文件
 *.txt
@@ -31,5 +31,3 @@ Thumbs.db
 
 # 会话和cookie文件
 cookie*.txt
-sessions.json
-users.json
