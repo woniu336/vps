@@ -7,13 +7,16 @@
 ### 核心功能
 - ✅ **VPS管理**: 增删改查VPS信息
 - ✅ **到期提醒**: 支持固定日期和每月到期日两种方式
-- ✅ **3天前提醒**: 自动检测即将到期的VPS
-- ✅ **Web界面**: 美观的Web管理界面
+- ✅ **智能提醒**: 自动检测即将到期的VPS（3天、7天提醒）
+- ✅ **Web界面**: 美观的Bootstrap 5界面
 - ✅ **REST API**: 完整的REST API接口
+- ✅ **用户认证**: 登录系统和密码管理
 
 ### 进阶功能
-- ✅ **Telegram通知**: 支持通过Telegram发送提醒消息
-- ✅ **多货币支持**: USD、EUR、CNY、CAD等货币
+- ✅ **双通道通知**: 支持Telegram和钉钉通知
+- ✅ **多货币支持**: USD、EUR、CNY、CAD等，支持实时汇率转换
+- ✅ **实时统计**: 服务器总数、月度支出统计
+- ✅ **汇率API**: 集成Fixer API实时汇率
 
 ## 项目结构
 
@@ -32,27 +35,78 @@ vps-manager/
 └── go.mod            # Go模块配置
 ```
 
-## 安装和运行
+## 快速安装
 
-### 前置要求
-- Go 1.16+ (已在您的系统中验证)
-
-### 编译
+### Debian/Ubuntu 一键安装
 
 ```bash
-cd C:\Users\Administrator\Desktop\vps
+wget -O install.sh https://raw.githubusercontent.com/woniu336/vps/main/install.sh && chmod +x install.sh && ./install.sh
+```
+
+安装完成后：
+- 访问地址: `http://你的服务器IP:9527`
+- 默认用户名: `admin`
+- 默认密码: `admin123`
+- 请记得开放 9527 端口！
+
+### 服务管理命令
+
+```bash
+# 启动服务
+systemctl start vps-manager
+
+# 停止服务
+systemctl stop vps-manager
+
+# 重启服务
+systemctl restart vps-manager
+
+# 查看状态
+systemctl status vps-manager
+
+# 查看日志
+journalctl -u vps-manager -f
+```
+
+### 卸载
+
+```bash
+wget -O uninstall.sh https://raw.githubusercontent.com/woniu336/vps/main/uninstall.sh && chmod +x uninstall.sh && ./uninstall.sh
+```
+
+## 手动安装
+
+### 前置要求
+- Go 1.16+（仅编译时需要）
+
+### 从源码编译
+
+```bash
+# Windows
 go build -o vps-manager.exe
+
+# Linux
+GOOS=linux GOARCH=amd64 go build -o vps-manager-linux
 ```
 
 ### 运行
 
 ```bash
-./vps-manager.exe
+./vps-manager.exe  # Windows
+./vps-manager      # Linux
 ```
 
-系统将在 `http://localhost:8080` 启动，数据保存在 `~/.vps-manager/` 目录。
+系统将在 `http://localhost:9527` 启动（端口可在设置中配置），数据保存在 `./data/` 目录。
 
 ## 使用指南
+
+### 首次登录
+
+1. 打开浏览器访问 `http://你的服务器IP:9527`
+2. 使用默认凭据登录：
+   - 用户名: `admin`
+   - 密码: `admin123`
+3. 登录后建议立即修改密码（右上角"修改密码"）
 
 ### Web界面
 
@@ -67,18 +121,56 @@ go build -o vps-manager.exe
 
 3. **删除VPS**: 点击"删除"按钮删除VPS（需要确认）
 
-4. **检查提醒**: 点击"检查提醒"按钮查看即将到期的VPS（3天内）
+4. **检查提醒**: 点击"检查提醒"按钮查看即将到期的VPS（默认3天内）
 
-### Telegram通知配置
+5. **通知配置**: 点击右上角"设置"按钮
+   - 配置Telegram和钉钉通知
+   - 配置服务器端口
+   - 配置汇率API
 
-1. 准备Telegram Bot Token和Chat ID
-   - 创建Telegram Bot: https://t.me/BotFather
-   - 获取Chat ID: 发送消息给Bot并访问 `https://api.telegram.org/bot<token>/getUpdates`
+### 通知配置
 
-2. 在Web界面配置Telegram（计划功能）
+#### Telegram通知
+
+1. 准备Telegram Bot Token和Chat ID：
+   - 创建Telegram Bot: 访问 [@BotFather](https://t.me/BotFather)
+   - 发送 `/newbot` 并按提示创建机器人
+   - 获取 Bot Token
+   - 发送消息给你的Bot，然后访问 `https://api.telegram.org/bot<token>/getUpdates` 获取 Chat ID
+
+2. 在Web界面配置：
+   - 进入"设置" -> "Telegram通知"
    - 启用Telegram通知
    - 输入Bot Token和Chat ID
-   - 点击"测试"验证配置
+   - 设置提醒天数（默认3天）
+   - 点击"发送测试消息"验证配置
+
+#### 钉钉通知
+
+1. 准备钉钉机器人Webhook：
+   - 在钉钉群中添加自定义机器人
+   - 安全设置选择"加签"方式
+   - 复制Webhook URL和加签密钥
+
+2. 在Web界面配置：
+   - 进入"设置" -> "钉钉通知"
+   - 启用钉钉通知
+   - 输入Webhook URL和Secret
+   - 设置提醒天数
+   - 点击"发送测试消息"验证配置
+
+#### 汇率API配置
+
+1. 获取Fixer API密钥：
+   - 访问 [Fixer API](https://apilayer.com/marketplace/fixer-api)
+   - 注册免费账户（每月100次请求）
+   - 获取API密钥
+
+2. 在Web界面配置：
+   - 进入"设置" -> "汇率API"
+   - 输入API密钥
+   - 选择基础货币（默认USD）
+   - 设置缓存时长（默认24小时）
 
 ### REST API 端点
 
@@ -157,9 +249,11 @@ POST /api/config/test-telegram
 
 ## 数据存储
 
-所有数据以JSON格式存储在本地：
-- `~/.vps-manager/vps.json` - VPS列表
-- `~/.vps-manager/config.json` - 通知配置
+所有数据以JSON格式存储在 `./data/` 目录：
+- `data/vps.json` - VPS列表
+- `data/config.json` - 通知配置和系统设置
+- `data/users.json` - 用户账户信息
+- `data/sessions.json` - 会话数据
 
 ## VPS到期日期计算
 
@@ -211,24 +305,35 @@ POST /api/config/test-telegram
 
 - [ ] 数据库支持（PostgreSQL、MySQL）
 - [ ] 多用户支持和权限管理
-- [ ] 钉钉、邮件等通知渠道
-- [ ] 定时自动检查和提醒
-- [ ] VPS费用统计和图表展示
-- [ ] 备份和恢复功能
+- [ ] 邮件通知渠道
+- [ ] 定时自动检查和提醒（Cron任务）
+- [ ] VPS性能监控
+- [ ] 批量导入/导出功能
 - [ ] API密钥认证
+- [ ] Docker部署支持
 
 ## 技术栈
 
 - **语言**: Go 1.16+
 - **Web框架**: 标准库 net/http
-- **存储**: JSON文件存储
-- **通知**: Telegram Bot API
-- **前端**: HTML5 + CSS3 + Vanilla JavaScript
+- **存储**: JSON文件存储（线程安全）
+- **通知**: Telegram Bot API、钉钉Webhook
+- **前端**: Bootstrap 5 + Vanilla JavaScript
+- **认证**: Session + bcrypt密码加密
+- **汇率**: Fixer API集成
 
 ## 许可证
 
 MIT License
 
+## 贡献
+
+欢迎提交Issue和Pull Request！
+
 ## 支持
 
-如有问题或建议，欢迎反馈！
+如有问题或建议，欢迎在 [GitHub Issues](https://github.com/woniu336/vps/issues) 反馈。
+
+## Star History
+
+如果这个项目对你有帮助，欢迎给个⭐️！
