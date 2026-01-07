@@ -1011,22 +1011,27 @@ func getHTML() string {
                     <div class="form-group">
                         <label for="exchangeApiKey">Fixer API密钥:</label>
                         <input type="text" id="exchangeApiKey" placeholder="">
-                        <small>从 <a href="https://apilayer.com/marketplace/fixer-api" target="_blank">Fixer API</a> 获取免费API密钥</small>
+                        <small>从 <a href="https://apilayer.com/marketplace/fixer-api" target="_blank">Fixer API</a> 获取免费API密钥（免费版每月100次请求）</small>
                     </div>
                     <div class="form-group">
-                        <label for="exchangeBaseCurrency">基础货币:</label>
+                        <label for="exchangeBaseCurrency">统计显示货币:</label>
                         <select id="exchangeBaseCurrency">
-                            <option value="USD">USD</option>
-                            <option value="EUR">EUR</option>
-                            <option value="CNY">CNY</option>
-                            <option value="CAD">CAD</option>
+                            <option value="CNY">CNY（人民币）</option>
+                            <option value="USD">USD（美元）</option>
+                            <option value="EUR">EUR（欧元）</option>
+                            <option value="CAD">CAD（加元）</option>
+                            <option value="GBP">GBP（英镑）</option>
+                            <option value="JPY">JPY（日元）</option>
                         </select>
-                        <small>汇率计算的基础货币</small>
+                        <small>月度总支出的显示货币（不影响汇率计算）</small>
                     </div>
                     <div class="form-group">
                         <label for="exchangeCacheDuration">缓存时间(小时):</label>
                         <input type="number" id="exchangeCacheDuration" value="24" min="1" max="720">
                         <small>汇率缓存时间，避免频繁请求API</small>
+                    </div>
+                    <div class="form-group">
+                        <button onclick="ExchangeRateService.forceRefresh();showAlert('汇率刷新中...', 'info');" class="btn">立即刷新汇率</button>
                     </div>
                 </div>
             </div>
@@ -1073,10 +1078,7 @@ func getHTML() string {
         let currentEditId = null;
 
         document.addEventListener('DOMContentLoaded', function() {
-            // 初始化汇率服务
-            ExchangeRateService.init();
-
-            // 页面加载时加载汇率配置
+            // 页面加载时先加载汇率配置，然后初始化汇率服务
             fetch('/api/config')
                 .then(response => response.json())
                 .then(data => {
@@ -1088,8 +1090,14 @@ func getHTML() string {
                             config.exchange.cacheDurationHours
                         );
                     }
+                    // 配置加载完成后初始化汇率服务
+                    ExchangeRateService.init();
                 })
-                .catch(error => console.warn('加载汇率配置失败:', error.message));
+                .catch(error => {
+                    console.warn('加载汇率配置失败:', error.message);
+                    // 即使配置加载失败也初始化（使用默认值）
+                    ExchangeRateService.init();
+                });
 
             // 加载VPS列表
             loadVPSList();
@@ -1202,30 +1210,42 @@ func getHTML() string {
         // 汇率服务 - 优先使用API获取实时汇率，失败时使用硬编码汇率
         const ExchangeRateService = {
             apiKey: '',
-            baseCurrency: 'USD',
+            targetCurrency: 'CNY',  // 目标显示货币
             cacheDuration: 24 * 60 * 60 * 1000, // 24小时缓存
             rates: null,
             lastFetchTime: null,
+            lastApiKey: '',  // 记录上次使用的API key
 
-            // 硬编码汇率（降级方案）
+            // 硬编码汇率（降级方案，基于EUR）
             fallbackRates: {
-                'USD': 1.0,
-                'EUR': 0.92,
-                'CNY': 7.25,
-                'CAD': 1.36
+                'EUR': 1.0,
+                'USD': 1.08,
+                'CNY': 7.85,
+                'CAD': 1.47,
+                'GBP': 0.86,
+                'JPY': 162.5,
+                'AUD': 1.65,
+                'HKD': 8.45
             },
 
             // 初始化汇率
             init: function() {
                 this.loadFromCache();
-                if (!this.rates || this.isCacheExpired()) {
+                // 如果没有汇率、缓存过期、或API key变更，重新获取
+                if (!this.rates || this.isCacheExpired() || this.lastApiKey !== this.apiKey) {
                     this.fetchRates();
                 }
             },
 
-            // 从API获取汇率
+            // 从API获取汇率（Fixer免费版只支持EUR作为base）
             fetchRates: function() {
-                const apiUrl = 'https://api.apilayer.com/fixer/latest?base=' + this.baseCurrency + '&symbols=USD,EUR,CNY,CAD';
+                if (!this.apiKey) {
+                    console.warn('未配置汇率API密钥，使用默认汇率');
+                    this.useFallbackRates();
+                    return;
+                }
+
+                const apiUrl = 'https://api.apilayer.com/fixer/latest?base=EUR&symbols=USD,CNY,CAD,GBP,JPY,AUD,HKD,EUR';
 
                 fetch(apiUrl, {
                     method: 'GET',
@@ -1237,16 +1257,20 @@ func getHTML() string {
                 .then(data => {
                     if (data.success && data.rates) {
                         this.rates = data.rates;
+                        this.rates['EUR'] = 1.0;  // 确保EUR基准存在
                         this.lastFetchTime = Date.now();
+                        this.lastApiKey = this.apiKey;
                         this.saveToCache();
-                        console.log('Exchange rates updated from API');
+                        console.log('汇率已从API更新:', this.rates);
+                        // 刷新统计显示
+                        loadVPSList();
                     } else {
-                        console.warn('API exchange rate fetch failed, using fallback rates');
+                        console.warn('API返回错误:', data.error?.info || '未知错误');
                         this.useFallbackRates();
                     }
                 })
                 .catch(error => {
-                    console.warn('Exchange rate API request failed:', error.message);
+                    console.warn('汇率API请求失败:', error.message);
                     this.useFallbackRates();
                 });
             },
@@ -1256,6 +1280,7 @@ func getHTML() string {
                 this.rates = { ...this.fallbackRates };
                 this.lastFetchTime = Date.now();
                 this.saveToCache();
+                console.log('使用默认汇率');
             },
 
             // 保存到localStorage
@@ -1263,11 +1288,12 @@ func getHTML() string {
                 try {
                     const cacheData = {
                         rates: this.rates,
-                        timestamp: this.lastFetchTime
+                        timestamp: this.lastFetchTime,
+                        apiKey: this.apiKey
                     };
                     localStorage.setItem('vps_exchange_rates', JSON.stringify(cacheData));
                 } catch (e) {
-                    console.warn('Failed to save exchange rate cache:', e.message);
+                    console.warn('保存汇率缓存失败:', e.message);
                 }
             },
 
@@ -1279,9 +1305,10 @@ func getHTML() string {
                         const data = JSON.parse(cached);
                         this.rates = data.rates;
                         this.lastFetchTime = data.timestamp;
+                        this.lastApiKey = data.apiKey || '';
                     }
                 } catch (e) {
-                    console.warn('Failed to load exchange rate cache:', e.message);
+                    console.warn('加载汇率缓存失败:', e.message);
                 }
             },
 
@@ -1291,32 +1318,57 @@ func getHTML() string {
                 return (Date.now() - this.lastFetchTime) > this.cacheDuration;
             },
 
-            // 获取汇率（如果还没有汇率，使用硬编码）
+            // 获取汇率（相对于EUR）
             getRate: function(currency) {
                 if (!this.rates) {
                     this.useFallbackRates();
                 }
-                return this.rates[currency] || 1.0;
+                return this.rates[currency] || this.rates['USD'] || 1.0;
             },
 
-            // 转换货币到USD
+            // 转换任意货币到目标货币（默认CNY）
+            convert: function(amount, fromCurrency, toCurrency) {
+                if (fromCurrency === toCurrency) return amount;
+
+                const fromRate = this.getRate(fromCurrency);
+                const toRate = this.getRate(toCurrency);
+
+                // 先转换为EUR，再转换为目标货币
+                const eurAmount = amount / fromRate;
+                return eurAmount * toRate;
+            },
+
+            // 转换货币到CNY（用于统计）
+            convertToCNY: function(amount, currency) {
+                return this.convert(amount, currency, 'CNY');
+            },
+
+            // 转换货币到USD（保持兼容）
             convertToUSD: function(amount, currency) {
-                if (currency === 'USD') return amount;
-                const rate = this.getRate(currency);
-                return amount / rate;
+                return this.convert(amount, currency, 'USD');
             },
 
             // 更新配置
-            updateConfig: function(apiKey, baseCurrency, cacheDurationHours) {
-                this.apiKey = apiKey || this.apiKey;
-                this.baseCurrency = baseCurrency || this.baseCurrency;
+            updateConfig: function(apiKey, targetCurrency, cacheDurationHours) {
+                const apiKeyChanged = apiKey && apiKey !== this.apiKey;
+
+                this.apiKey = apiKey || '';
+                this.targetCurrency = targetCurrency || 'CNY';
                 if (cacheDurationHours) {
-                    this.cacheDuration = cacheDurationHours * 60 * 60 * 1000; // 转换为毫秒
+                    this.cacheDuration = cacheDurationHours * 60 * 60 * 1000;
                 }
-                // 如果配置变更，重新获取汇率
-                if (this.rates && this.isCacheExpired()) {
+
+                // 如果API key变更，强制刷新汇率
+                if (apiKeyChanged) {
+                    console.log('API密钥已更新，重新获取汇率');
                     this.fetchRates();
                 }
+            },
+
+            // 强制刷新汇率
+            forceRefresh: function() {
+                this.lastFetchTime = null;
+                this.fetchRates();
             }
         };
 
@@ -1337,10 +1389,15 @@ func getHTML() string {
             const totalServers = vpsList.length;
             document.getElementById('totalServers').textContent = totalServers;
 
-            // 月度总支出 - 将所有货币转换为USD后计算总和
-            const totalCostUSD = vpsList.reduce((sum, vps) => sum + convertToUSD(vps.cost, vps.currency), 0);
+            // 获取目标显示货币
+            const targetCurrency = ExchangeRateService.targetCurrency || 'CNY';
+
+            // 月度总支出 - 将所有货币转换为目标货币后计算总和
+            const totalCost = vpsList.reduce((sum, vps) => {
+                return sum + ExchangeRateService.convert(vps.cost, vps.currency, targetCurrency);
+            }, 0);
             // 格式化显示，保留2位小数
-            document.getElementById('monthlyCost').textContent = totalCostUSD.toFixed(2) + ' USD';
+            document.getElementById('monthlyCost').textContent = totalCost.toFixed(2) + ' ' + targetCurrency;
 
             // 即将到期（3天内）的VPS数量
             let expiringCount = 0;
@@ -1556,7 +1613,7 @@ func getHTML() string {
 
                     // 加载汇率API配置
                     const exchangeApiKey = config.exchange?.apiKey ?? '';
-                    const exchangeBaseCurrency = config.exchange?.baseCurrency || 'USD';
+                    const exchangeBaseCurrency = config.exchange?.baseCurrency || 'CNY';
                     const exchangeCacheDuration = config.exchange?.cacheDurationHours || 24;
 
                     document.getElementById('exchangeApiKey').value = exchangeApiKey;
