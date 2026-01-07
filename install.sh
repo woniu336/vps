@@ -34,6 +34,34 @@ chmod +x vps-manager
 # 创建数据目录
 mkdir -p data
 
+# 创建默认配置文件（如果不存在）
+if [ ! -f data/config.json ]; then
+    cat > data/config.json << 'EOF'
+{
+  "server": {
+    "port": ":9527"
+  },
+  "telegram": {
+    "enabled": false,
+    "botToken": "",
+    "chatId": "",
+    "reminderDay": 3
+  },
+  "dingtalk": {
+    "enabled": false,
+    "webhookUrl": "",
+    "secret": "",
+    "reminderDay": 3
+  },
+  "exchange": {
+    "apiKey": "",
+    "baseCurrency": "USD",
+    "cacheDurationHours": 24
+  }
+}
+EOF
+fi
+
 # 创建 systemd 服务文件
 echo "正在配置系统服务..."
 cat > /etc/systemd/system/vps-manager.service << 'EOF'
